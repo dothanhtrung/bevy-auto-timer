@@ -68,7 +68,16 @@ Compatible Bevy Versions
 
 | bevy | bevy-auto-timer |
 |------|-----------------|
+| 0.20 | 0.5             |
 | 0.19 | 0.4             |
 | 0.18 | 0.3             |
 | 0.17 | 0.2-0.3         |
 | 0.16 | 0.1             |
+
+---------
+
+<div align="center">
+
+![git_bevy-auto-timer](https://count.getloli.com/@git_bevy-auto-timer?name=git_bevy-auto-timer&theme=random&padding=10&offset=0&align=top&scale=1&pixelated=1&darkmode=auto)
+
+</div>
