@@ -4,22 +4,25 @@
 //!
 //! A convenient timer which ticks automatically.
 
-use bevy::prelude::{
-    App,
-    Commands,
-    Component,
-    Entity,
-    EntityEvent,
-    IntoScheduleConfigs,
-    Plugin,
-    Query,
-    Res,
-    States,
-    Time,
-    Timer,
-    TimerMode,
-    Update,
-    in_state,
+use bevy::{
+    platform::collections::HashMap,
+    prelude::{
+        App,
+        Commands,
+        Component,
+        Entity,
+        EntityEvent,
+        IntoScheduleConfigs,
+        Plugin,
+        Query,
+        Res,
+        States,
+        Time,
+        Timer,
+        TimerMode,
+        Update,
+        in_state,
+    },
 };
 use std::time::Duration;
 
@@ -89,7 +92,7 @@ impl AutoTimerPluginAnyState {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub enum ActionOnFinish {
     #[default]
     /// Do nothing
@@ -103,7 +106,7 @@ pub enum ActionOnFinish {
 /// Timer component which ticks automatically
 #[derive(Component, Default)]
 pub struct AutoTimer {
-    pub timer: Timer,
+    pub timer: HashMap<u32, Timer>,
     pub action_on_finish: ActionOnFinish,
 }
 
@@ -111,41 +114,45 @@ pub struct AutoTimer {
 #[derive(EntityEvent)]
 pub struct AutoTimerFinished {
     pub entity: Entity,
+    pub id: u32,
 }
 
 impl AutoTimer {
-    pub fn new(duration: Duration, mode: TimerMode) -> Self {
+    pub fn new(id: u32, duration: Duration, mode: TimerMode) -> Self {
         Self {
-            timer: Timer::new(duration, mode),
+            timer: HashMap::from([(id, Timer::new(duration, mode))]),
             ..Self::default()
         }
     }
 
-    pub fn from_seconds(duration: f32, mode: TimerMode) -> Self {
+    pub fn from_seconds(id: u32, duration: f32, mode: TimerMode) -> Self {
         Self {
-            timer: Timer::from_seconds(duration, mode),
+            timer: HashMap::from([(id, Timer::from_seconds(duration, mode))]),
             ..Self::default()
         }
     }
 
     /// Progress in percentage
-    pub fn progress(&self) -> f32 {
-        self.timer.elapsed().as_secs_f32() / self.timer.duration().as_secs_f32()
+    pub fn progress(&self, id: u32) -> f32 {
+        self.timer[&id].elapsed().as_secs_f32() / self.timer[&id].duration().as_secs_f32()
     }
 }
 
 fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut AutoTimer, Entity)>) {
-    for (mut timer, e) in query.iter_mut() {
-        timer.timer.tick(time.delta());
-        if timer.timer.just_finished() {
-            commands.trigger(AutoTimerFinished { entity: e });
-            match timer.action_on_finish {
-                ActionOnFinish::Nothing => {}
-                ActionOnFinish::Despawn => {
-                    commands.entity(e).despawn();
-                }
-                ActionOnFinish::Remove => {
-                    commands.entity(e).remove::<AutoTimer>();
+    for (mut auto_timer, e) in query.iter_mut() {
+        let action_on_finish = auto_timer.action_on_finish.clone();
+        for (id, timer) in &mut auto_timer.timer.iter_mut() {
+            timer.tick(time.delta());
+            if timer.just_finished() {
+                commands.trigger(AutoTimerFinished { entity: e, id: *id });
+                match action_on_finish {
+                    ActionOnFinish::Nothing => {}
+                    ActionOnFinish::Despawn => {
+                        commands.entity(e).despawn();
+                    }
+                    ActionOnFinish::Remove => {
+                        commands.entity(e).remove::<AutoTimer>();
+                    }
                 }
             }
         }

@@ -28,12 +28,12 @@ fn main() {
 fn setup(mut commands: Commands, mut next_state: ResMut<NextState<GameState>>) {
     // Spawn timer as a component
     commands
-        .spawn(AutoTimer::from_seconds(1., TimerMode::Repeating))
+        .spawn(AutoTimer::from_seconds(0, 1., TimerMode::Repeating))
         .observe(timeout); // observe event `AutoTimerFinished`
 
     next_state.set(GameState::InGame);
 }
 
-fn timeout(_: On<AutoTimerFinished>) {
-    info!("Timer finished!");
+fn timeout(trigger: On<AutoTimerFinished>) {
+    info!("Timer with id {} finished for entity {}!", trigger.id, trigger.entity);
 }
