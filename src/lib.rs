@@ -1,12 +1,7 @@
-// Copyright 2025 Trung Do <dothanhtrung@pm.me>
-
-//! ### bevy_auto_timer
-//!
-//! A convenient timer which ticks automatically.
+#![doc=include_str!("../README.md")]
 
 use bevy::{
-    platform::collections::HashMap,
-    prelude::{
+    app::PreUpdate, platform::collections::HashMap, prelude::{
         App,
         Commands,
         Component,
@@ -20,7 +15,6 @@ use bevy::{
         Time,
         Timer,
         TimerMode,
-        Update,
         in_state,
     },
 };
@@ -48,10 +42,10 @@ where
 {
     fn build(&self, app: &mut App) {
         if self.states.is_empty() {
-            app.add_systems(Update, plugin_systems!());
+            app.add_systems(PreUpdate, plugin_systems!());
         } else {
             for state in self.states.iter() {
-                app.add_systems(Update, plugin_systems!().run_if(in_state(state.clone())));
+                app.add_systems(PreUpdate, plugin_systems!().run_if(in_state(state.clone())));
             }
         }
     }
@@ -106,6 +100,7 @@ pub enum ActionOnFinish {
 /// Timer component which ticks automatically
 #[derive(Component, Default)]
 pub struct AutoTimer {
+    /// Map of timer and id
     pub timer: HashMap<u32, Timer>,
     pub action_on_finish: ActionOnFinish,
 }
@@ -125,9 +120,9 @@ impl AutoTimer {
         }
     }
 
-    pub fn from_seconds(id: u32, duration: f32, mode: TimerMode) -> Self {
+    pub fn from_seconds(id: u32, secs: f32, mode: TimerMode) -> Self {
         Self {
-            timer: HashMap::from([(id, Timer::from_seconds(duration, mode))]),
+            timer: HashMap::from([(id, Timer::from_seconds(secs, mode))]),
             ..Self::default()
         }
     }

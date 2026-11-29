@@ -46,7 +46,7 @@ fn main() {
 fn setup(mut commands: Commands, mut next_state: ResMut<NextState<GameState>>) {
     // Spawn timer as a component
     commands
-        .spawn(AutoTimer::from_seconds(1., TimerMode::Repeating))
+        .spawn(AutoTimer::from_seconds(0, 1., TimerMode::Repeating))
         .observe(timeout); // observe event `AutoTimerFinished`
 
     next_state.set(GameState::InGame);
@@ -68,7 +68,7 @@ Compatible Bevy Versions
 
 | bevy | bevy-auto-timer |
 |------|-----------------|
-| 0.20 | 0.5             |
+| 0.20 | 0.5-0.6         |
 | 0.19 | 0.4             |
 | 0.18 | 0.3             |
 | 0.17 | 0.2-0.3         |
