@@ -1,7 +1,9 @@
 #![doc=include_str!("../README.md")]
 
 use bevy::{
-    app::PreUpdate, platform::collections::HashMap, prelude::{
+    app::PreUpdate,
+    platform::collections::HashMap,
+    prelude::{
         App,
         Commands,
         Component,
@@ -94,14 +96,16 @@ pub enum ActionOnFinish {
     /// Despawn entity
     Despawn,
     /// Remove `AutoTimer` out of entity
-    Remove,
+    RemoveComponent,
+    /// Remove the finished timer
+    RemoveTimer,
 }
 
 /// Timer component which ticks automatically
 #[derive(Component, Default)]
 pub struct AutoTimer {
     /// Map of timer and id
-    pub timer: HashMap<u32, Timer>,
+    pub timers: HashMap<u32, Timer>,
     pub action_on_finish: ActionOnFinish,
 }
 
@@ -113,40 +117,58 @@ pub struct AutoTimerFinished {
 }
 
 impl AutoTimer {
-    pub fn new(id: u32, duration: Duration, mode: TimerMode) -> Self {
+    pub fn new(id: u32, timer: Timer) -> Self {
         Self {
-            timer: HashMap::from([(id, Timer::new(duration, mode))]),
+            timers: HashMap::from([(id, timer)]),
             ..Self::default()
         }
     }
 
-    pub fn from_seconds(id: u32, secs: f32, mode: TimerMode) -> Self {
-        Self {
-            timer: HashMap::from([(id, Timer::from_seconds(secs, mode))]),
-            ..Self::default()
-        }
+    /// Add timer
+    pub fn with_timer(mut self, id: u32, timer: Timer) -> Self {
+        self.timers.insert(id, timer);
+        self
+    }
+
+    pub fn with_action_on_finish(mut self, action_on_finish: ActionOnFinish) -> Self {
+        self.action_on_finish = action_on_finish;
+        self
+    }
+
+    pub fn remove_timer(&mut self, id: u32) {
+        self.timers.remove(&id);
     }
 
     /// Progress in percentage
     pub fn progress(&self, id: u32) -> f32 {
-        self.timer[&id].elapsed().as_secs_f32() / self.timer[&id].duration().as_secs_f32()
+        self.timers[&id].elapsed().as_secs_f32() / self.timers[&id].duration().as_secs_f32()
     }
 }
 
 fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut AutoTimer, Entity)>) {
     for (mut auto_timer, e) in query.iter_mut() {
         let action_on_finish = auto_timer.action_on_finish.clone();
-        for (id, timer) in &mut auto_timer.timer.iter_mut() {
+        let mut finished_timer = Vec::new();
+        for (id, timer) in &mut auto_timer.timers.iter_mut() {
             timer.tick(time.delta());
             if timer.just_finished() {
+                finished_timer.push(*id);
                 commands.trigger(AutoTimerFinished { entity: e, id: *id });
-                match action_on_finish {
-                    ActionOnFinish::Nothing => {}
-                    ActionOnFinish::Despawn => {
-                        commands.entity(e).despawn();
-                    }
-                    ActionOnFinish::Remove => {
-                        commands.entity(e).remove::<AutoTimer>();
+            }
+        }
+
+        if !finished_timer.is_empty() {
+            match action_on_finish {
+                ActionOnFinish::Nothing => {}
+                ActionOnFinish::Despawn => {
+                    commands.entity(e).despawn();
+                }
+                ActionOnFinish::RemoveComponent => {
+                    commands.entity(e).remove::<AutoTimer>();
+                }
+                ActionOnFinish::RemoveTimer => {
+                    for id in finished_timer {
+                        auto_timer.remove_timer(id);
                     }
                 }
             }
