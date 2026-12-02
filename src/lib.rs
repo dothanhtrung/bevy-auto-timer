@@ -19,6 +19,7 @@ use bevy::{
         in_state,
     },
 };
+use std::time::Duration;
 
 macro_rules! plugin_systems {
     ( ) => {
@@ -139,7 +140,35 @@ impl AutoTimer {
 
     /// Progress in percentage
     pub fn progress(&self, id: u32) -> f32 {
-        self.timers[&id].elapsed().as_secs_f32() / self.timers[&id].duration().as_secs_f32()
+        if let Some(timer) = self.timers.get(&id) {
+            timer.elapsed().as_secs_f32() / self.timers[&id].duration().as_secs_f32()
+        } else {
+            0.
+        }
+    }
+
+    pub fn pause(&mut self, id: u32) {
+        if let Some(timer) = self.timers.get_mut(&id) {
+            timer.pause();
+        }
+    }
+
+    pub fn unpause(&mut self, id: u32) {
+        if let Some(timer) = self.timers.get_mut(&id) {
+            timer.unpause();
+        }
+    }
+
+    pub fn reset(&mut self, id: u32) {
+        if let Some(timer) = self.timers.get_mut(&id) {
+            timer.reset();
+        }
+    }
+
+    pub fn set_duration(&mut self, id: u32, duration: Duration) {
+        if let Some(timer) = self.timers.get_mut(&id) {
+            timer.set_duration(duration);
+        }
     }
 }
 
