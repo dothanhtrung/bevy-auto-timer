@@ -9,81 +9,23 @@ use bevy::{
         Component,
         Entity,
         EntityEvent,
-        IntoScheduleConfigs,
         Plugin,
         Query,
         Res,
-        States,
         Time,
         Timer,
-        in_state,
     },
 };
 use std::time::Duration;
 
-macro_rules! plugin_systems {
-    ( ) => {
-        (auto_tick)
-    };
-}
-
 /// The main plugin
 #[derive(Default)]
-pub struct AutoTimerPlugin<T>
-where
-    T: States,
-{
-    /// List of game state this plugin will run in
-    pub states: Vec<T>,
-}
+pub struct AutoTimerPlugin;
 
-impl<T> Plugin for AutoTimerPlugin<T>
-where
-    T: States,
+impl Plugin for AutoTimerPlugin
 {
     fn build(&self, app: &mut App) {
-        if self.states.is_empty() {
-            app.add_systems(PreUpdate, plugin_systems!());
-        } else {
-            for state in self.states.iter() {
-                app.add_systems(PreUpdate, plugin_systems!().run_if(in_state(state.clone())));
-            }
-        }
-    }
-}
-
-impl<T> AutoTimerPlugin<T>
-where
-    T: States,
-{
-    pub fn new(states: Vec<T>) -> Self {
-        Self { states }
-    }
-
-    pub fn any() -> Self {
-        Self::new(Vec::new())
-    }
-}
-
-/// Fake state to trick plugin work in any state.
-/// You may not need this.
-#[derive(States, Clone, Debug, Hash, Eq, PartialEq)]
-pub enum DummyState {}
-
-/// Use this if you don't care to state and want this plugin's systems run all the time.
-/// ```rust
-/// use bevy::prelude::App;
-/// use bevy_auto_timer::AutoTimerPluginAnyState;
-/// fn main() {
-///     App::new().add_plugins(AutoTimerPluginAnyState::any());
-/// }
-/// ```
-#[derive(Default)]
-pub struct AutoTimerPluginAnyState;
-
-impl AutoTimerPluginAnyState {
-    pub fn any() -> AutoTimerPlugin<DummyState> {
-        AutoTimerPlugin::new(Vec::new())
+            app.add_systems(PreUpdate, auto_tick);
     }
 }
 
