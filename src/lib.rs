@@ -119,6 +119,9 @@ fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut Aut
         let action_on_finish = auto_timer.action_on_finish.clone();
         let mut finished_timer = Vec::new();
         for (id, timer) in &mut auto_timer.timers.iter_mut() {
+            if timer.is_paused() || timer.is_finished() {
+                continue;
+            }
             timer.tick(time.delta());
             if timer.just_finished() {
                 finished_timer.push(*id);
