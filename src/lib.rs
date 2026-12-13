@@ -15,6 +15,7 @@ use bevy::{
         Time,
         Timer,
     },
+    time::TimerMode,
 };
 use std::time::Duration;
 
@@ -22,10 +23,9 @@ use std::time::Duration;
 #[derive(Default)]
 pub struct AutoTimerPlugin;
 
-impl Plugin for AutoTimerPlugin
-{
+impl Plugin for AutoTimerPlugin {
     fn build(&self, app: &mut App) {
-            app.add_systems(PreUpdate, auto_tick);
+        app.add_systems(PreUpdate, auto_tick);
     }
 }
 
@@ -66,8 +66,14 @@ impl AutoTimer {
     }
 
     /// Add timer
-    pub fn with_timer(mut self, id: u32, timer: Timer) -> Self {
+    pub fn with_timer(mut self, id: u32, mut timer: Timer, start_now: bool) -> Self {
+        if start_now {
+            timer.unpause();
+        } else {
+            timer.pause();
+        }
         self.timers.insert(id, timer);
+
         self
     }
 
@@ -119,7 +125,7 @@ fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut Aut
         let action_on_finish = auto_timer.action_on_finish.clone();
         let mut finished_timer = Vec::new();
         for (id, timer) in &mut auto_timer.timers.iter_mut() {
-            if timer.is_paused() || timer.is_finished() {
+            if timer.is_paused() || (timer.is_finished() && timer.mode() == TimerMode::Once) {
                 continue;
             }
             timer.tick(time.delta());
