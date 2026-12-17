@@ -29,6 +29,7 @@ impl Plugin for AutoTimerPlugin {
     }
 }
 
+#[cfg_attr(feature = "serialize", derive(serde::Deserialize, serde::Serialize))]
 #[derive(Default, Clone)]
 pub enum ActionOnFinish {
     #[default]
@@ -43,10 +44,13 @@ pub enum ActionOnFinish {
 }
 
 /// Timer component which ticks automatically
-#[derive(Component, Default)]
+#[cfg_attr(feature = "serialize", derive(serde::Deserialize, serde::Serialize))]
+#[derive(Component, Default, Clone)]
 pub struct AutoTimer {
     /// Map of timer and id
     pub timers: HashMap<u32, Timer>,
+    /// Which timers will be auto-started next after the finished timer
+    pub timer_chain: HashMap<u32, Vec<u32>>,
     pub action_on_finish: ActionOnFinish,
 }
 
@@ -58,6 +62,20 @@ pub struct AutoTimerFinished {
 }
 
 impl AutoTimer {
+    pub fn single(timer: Timer) -> Self {
+        Self {
+            timers: HashMap::from([(0, timer)]),
+            ..Self::default()
+        }
+    }
+
+    pub fn single_from_seconds(duration: f32, mode: TimerMode) -> Self {
+        Self {
+            timers: HashMap::from([(0, Timer::from_seconds(duration, mode))]),
+            ..Self::default()
+        }
+    }
+
     pub fn new(id: u32, timer: Timer) -> Self {
         Self {
             timers: HashMap::from([(id, timer)]),
@@ -66,13 +84,16 @@ impl AutoTimer {
     }
 
     /// Add timer
-    pub fn with_timer(mut self, id: u32, mut timer: Timer, start_now: bool) -> Self {
-        if start_now {
-            timer.unpause();
-        } else {
-            timer.pause();
-        }
+    pub fn with_timer(mut self, id: u32, timer: Timer, auto_start_after: Option<u32>) -> Self {
         self.timers.insert(id, timer);
+
+        if let Some(dep) = auto_start_after {
+            if let Some(deps) = self.timer_chain.get_mut(&dep) {
+                deps.push(id);
+            } else {
+                self.timer_chain.insert(dep, vec![id]);
+            }
+        }
 
         self
     }
@@ -145,9 +166,22 @@ fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut Aut
                     commands.entity(e).remove::<AutoTimer>();
                 }
                 ActionOnFinish::RemoveTimer => {
-                    for id in finished_timer {
-                        auto_timer.remove_timer(id);
+                    for id in finished_timer.iter() {
+                        auto_timer.timers.remove(id);
                     }
+                }
+            }
+        }
+
+        for finished_id in finished_timer {
+            let Some(deps) = auto_timer.timer_chain.get(&finished_id) else {
+                continue;
+            };
+            let deps = deps.clone();
+            for id in deps.iter() {
+                if let Some(timer) = auto_timer.timers.get_mut(id) {
+                    timer.reset();
+                    timer.unpause();
                 }
             }
         }

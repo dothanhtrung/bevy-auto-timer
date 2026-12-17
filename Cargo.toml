@@ -12,6 +12,11 @@ categories = ["game-development"]
 
 [dependencies]
 bevy = { version = ">=0.20", default-features = false }
+serde = { version = "1.0", features = ["derive"], optional = true }
 
 [dev-dependencies]
 bevy = { version = ">=0.20", features = ["bevy_log", "dynamic_linking"], default-features = false }
+
+[features]
+default = ["serialize"]
+serialize = ["serde", "bevy/serialize"]
