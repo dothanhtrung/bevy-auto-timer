@@ -18,10 +18,10 @@ fn main() {
 fn setup(mut commands: Commands) {
     // Spawn timer as a component
     commands
-        .spawn(AutoTimer::default().with_timer(0, Timer::from_seconds(1., TimerMode::Repeating), None))
+        .spawn(AutoTimer::single_from_seconds(1., TimerMode::Repeating))
         .observe(timeout); // observe event `AutoTimerFinished`
 }
 
-fn timeout(trigger: On<AutoTimerFinished>) {
-    info!("Timer with id {} finished for entity {}!", trigger.id, trigger.entity);
+fn timeout(_: On<AutoTimerFinished>) {
+    info!("Timer finished!");
 }
