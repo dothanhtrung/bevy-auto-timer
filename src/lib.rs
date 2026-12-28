@@ -2,7 +2,6 @@
 
 use bevy::{
     app::PreUpdate,
-    ecs::bundle::Bundle,
     platform::collections::HashMap,
     prelude::{
         App,
@@ -41,9 +40,13 @@ pub enum ActionOnFinish {
     /// Remove `AutoTimer` out of entity
     RemoveComponent,
     /// Remove the finished timer
-    RemoveTimer,
+    RemoveThisTimer,
+    /// Remove other timers
+    RemoveTimers(Vec<u32>),
     /// Start other timers with specific id
     StartTimers(Vec<u32>),
+    StopTimers(Vec<u32>),
+    AddTimers(Vec<(u32, Timer)>),
 }
 
 /// Timer component which ticks automatically
@@ -52,7 +55,7 @@ pub enum ActionOnFinish {
 pub struct AutoTimer {
     /// Map of timer and id
     pub timers: HashMap<u32, Timer>,
-    pub action_on_finish: HashMap<u32, ActionOnFinish>,
+    pub actions_on_finish: HashMap<u32, Vec<ActionOnFinish>>,
 }
 
 /// Triggered when the timer is finished
@@ -91,7 +94,16 @@ impl AutoTimer {
     }
 
     pub fn with_action_on_finish(mut self, id: u32, action_on_finish: ActionOnFinish) -> Self {
-        self.action_on_finish.insert(id, action_on_finish);
+        if let Some(actions) = self.actions_on_finish.get_mut(&id) {
+            actions.push(action_on_finish);
+        } else {
+            self.actions_on_finish.insert(id, vec![action_on_finish]);
+        }
+        self
+    }
+
+    pub fn with_actions_on_finish(mut self, id: u32, actions_on_finish: Vec<ActionOnFinish>) -> Self {
+        self.actions_on_finish.insert(id, actions_on_finish);
         self
     }
 
@@ -135,9 +147,13 @@ impl AutoTimer {
 
 fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut AutoTimer, Entity)>) {
     for (mut auto_timer, e) in query.iter_mut() {
-        let action_on_finish = auto_timer.action_on_finish.clone();
+        let action_on_finish = auto_timer.actions_on_finish.clone();
+
         let mut remove_timers = Vec::new();
         let mut next_timers = Vec::new();
+        let mut stop_timers = Vec::new();
+        let mut add_timers = Vec::new();
+
         for (id, timer) in &mut auto_timer.timers.iter_mut() {
             if timer.is_paused() || (timer.is_finished() && timer.mode() == TimerMode::Once) {
                 continue;
@@ -146,20 +162,31 @@ fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut Aut
             if timer.just_finished() {
                 commands.trigger(AutoTimerFinished { entity: e, id: *id });
 
-                if let Some(action) = action_on_finish.get(id) {
-                    match action {
-                        ActionOnFinish::Nothing => {}
-                        ActionOnFinish::Despawn => {
-                            commands.entity(e).despawn();
-                        }
-                        ActionOnFinish::RemoveComponent => {
-                            commands.entity(e).remove::<AutoTimer>();
-                        }
-                        ActionOnFinish::RemoveTimer => {
-                            remove_timers.push(*id);
-                        }
-                        ActionOnFinish::StartTimers(ids) => {
-                            next_timers.extend_from_slice(ids);
+                if let Some(actions) = action_on_finish.get(id) {
+                    for action in actions {
+                        match action {
+                            ActionOnFinish::Nothing => {}
+                            ActionOnFinish::Despawn => {
+                                commands.entity(e).despawn();
+                            }
+                            ActionOnFinish::RemoveComponent => {
+                                commands.entity(e).remove::<AutoTimer>();
+                            }
+                            ActionOnFinish::RemoveThisTimer => {
+                                remove_timers.push(*id);
+                            }
+                            ActionOnFinish::StartTimers(ids) => {
+                                next_timers.extend_from_slice(ids);
+                            }
+                            ActionOnFinish::RemoveTimers(ids) => {
+                                remove_timers.extend_from_slice(ids);
+                            }
+                            ActionOnFinish::StopTimers(ids) => {
+                                stop_timers.extend_from_slice(ids);
+                            }
+                            ActionOnFinish::AddTimers(_add_timers) => {
+                                add_timers.extend_from_slice(_add_timers);
+                            }
                         }
                     }
                 }
@@ -174,6 +201,14 @@ fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut Aut
                 timer.reset();
                 timer.unpause();
             }
+        }
+        for id in stop_timers {
+            if let Some(timer) = auto_timer.timers.get_mut(&id) {
+                timer.pause();
+            }
+        }
+        for (id, timer) in add_timers {
+            auto_timer.timers.insert(id, timer);
         }
     }
 }
