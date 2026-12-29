@@ -18,7 +18,7 @@ fn main() {
 fn setup(mut commands: Commands) {
     // Spawn timer as a component
     commands
-        .spawn(AutoTimer::single_from_seconds(1., TimerMode::Repeating))
+        .spawn(AutoTimer::from_seconds(1., TimerMode::Repeating))
         .observe(timeout); // observe event `AutoTimerFinished`
 }
 

@@ -1,8 +1,9 @@
 #![doc=include_str!("../README.md")]
 
+pub mod multitimers;
+
 use bevy::{
     app::PreUpdate,
-    platform::collections::HashMap,
     prelude::{
         App,
         Commands,
@@ -39,16 +40,6 @@ pub enum ActionOnFinish {
     Despawn,
     /// Remove `AutoTimer` out of entity
     RemoveComponent,
-    /// Remove the finished timer
-    RemoveThisTimer,
-    /// Remove other timers
-    RemoveTimers(Vec<u32>),
-    /// Start other timers with specific id
-    StartTimers(Vec<u32>),
-    PauseTimers(Vec<u32>),
-    UnpauseTimers(Vec<u32>),
-    ResetTimers(Vec<u32>),
-    AddTimers(Vec<(u32, Timer)>),
 }
 
 /// Timer component which ticks automatically
@@ -56,171 +47,78 @@ pub enum ActionOnFinish {
 #[derive(Component, Default, Clone)]
 pub struct AutoTimer {
     /// Map of timer and id
-    pub timers: HashMap<u32, Timer>,
-    pub actions_on_finish: HashMap<u32, Vec<ActionOnFinish>>,
+    pub timer: Timer,
+    pub action_on_finish: ActionOnFinish,
 }
 
 /// Triggered when the timer is finished
 #[derive(EntityEvent)]
 pub struct AutoTimerFinished {
     pub entity: Entity,
-    pub id: u32,
 }
 
 impl AutoTimer {
-    pub fn single(timer: Timer) -> Self {
+    pub fn from_seconds(duration: f32, mode: TimerMode) -> Self {
         Self {
-            timers: HashMap::from([(0, timer)]),
+            timer: Timer::from_seconds(duration, mode),
             ..Self::default()
         }
     }
 
-    pub fn single_from_seconds(duration: f32, mode: TimerMode) -> Self {
+    pub fn new(timer: Timer) -> Self {
         Self {
-            timers: HashMap::from([(0, Timer::from_seconds(duration, mode))]),
+            timer,
             ..Self::default()
         }
     }
 
-    pub fn new(id: u32, timer: Timer) -> Self {
-        Self {
-            timers: HashMap::from([(id, timer)]),
-            ..Self::default()
-        }
-    }
-
-    /// Add timer
-    pub fn with_timer(mut self, id: u32, timer: Timer) -> Self {
-        self.timers.insert(id, timer);
+    pub fn with_action_on_finish(mut self, actions_on_finish: ActionOnFinish) -> Self {
+        self.action_on_finish = actions_on_finish;
         self
-    }
-
-    pub fn with_action_on_finish(mut self, id: u32, action_on_finish: ActionOnFinish) -> Self {
-        if let Some(actions) = self.actions_on_finish.get_mut(&id) {
-            actions.push(action_on_finish);
-        } else {
-            self.actions_on_finish.insert(id, vec![action_on_finish]);
-        }
-        self
-    }
-
-    pub fn with_actions_on_finish(mut self, id: u32, actions_on_finish: Vec<ActionOnFinish>) -> Self {
-        self.actions_on_finish.insert(id, actions_on_finish);
-        self
-    }
-
-    pub fn remove_timer(&mut self, id: u32) {
-        self.timers.remove(&id);
     }
 
     /// Progress in percentage
-    pub fn progress(&self, id: u32) -> f32 {
-        if let Some(timer) = self.timers.get(&id) {
-            timer.elapsed().as_secs_f32() / self.timers[&id].duration().as_secs_f32()
-        } else {
-            0.
-        }
+    pub fn progress(&self) -> f32 {
+        self.timer.elapsed().as_secs_f32() / self.timer.duration().as_secs_f32()
     }
 
-    pub fn pause(&mut self, id: u32) {
-        if let Some(timer) = self.timers.get_mut(&id) {
-            timer.pause();
-        }
+    pub fn pause(&mut self) {
+        self.timer.pause();
     }
 
-    pub fn unpause(&mut self, id: u32) {
-        if let Some(timer) = self.timers.get_mut(&id) {
-            timer.unpause();
-        }
+    pub fn unpause(&mut self) {
+        self.timer.unpause();
     }
 
-    pub fn reset(&mut self, id: u32) {
-        if let Some(timer) = self.timers.get_mut(&id) {
-            timer.reset();
-        }
+    pub fn reset(&mut self) {
+        self.timer.reset();
     }
 
-    pub fn set_duration(&mut self, id: u32, duration: Duration) {
-        if let Some(timer) = self.timers.get_mut(&id) {
-            timer.set_duration(duration);
-        }
+    pub fn set_duration(&mut self, duration: Duration) {
+        self.timer.set_duration(duration);
     }
 }
 
 fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut AutoTimer, Entity)>) {
     for (mut auto_timer, e) in query.iter_mut() {
-        let action_on_finish = auto_timer.actions_on_finish.clone();
+        if auto_timer.timer.is_paused()
+            || (auto_timer.timer.is_finished() && auto_timer.timer.mode() == TimerMode::Once)
+        {
+            continue;
+        }
+        auto_timer.timer.tick(time.delta());
+        if auto_timer.timer.just_finished() {
+            commands.trigger(AutoTimerFinished { entity: e });
 
-        let mut remove_timers = Vec::new();
-        let mut next_timers = Vec::new();
-        let mut pause_timers = Vec::new();
-        let mut unpause_timers = Vec::new();
-        let mut reset_timers = Vec::new();
-        let mut add_timers = Vec::new();
-
-        for (id, timer) in &mut auto_timer.timers.iter_mut() {
-            if timer.is_paused() || (timer.is_finished() && timer.mode() == TimerMode::Once) {
-                continue;
-            }
-            timer.tick(time.delta());
-            if timer.just_finished() {
-                commands.trigger(AutoTimerFinished { entity: e, id: *id });
-
-                if let Some(actions) = action_on_finish.get(id) {
-                    for action in actions {
-                        match action {
-                            ActionOnFinish::Nothing => {}
-                            ActionOnFinish::Despawn => {
-                                commands.entity(e).despawn();
-                            }
-                            ActionOnFinish::RemoveComponent => {
-                                commands.entity(e).remove::<AutoTimer>();
-                            }
-                            ActionOnFinish::RemoveThisTimer => {
-                                remove_timers.push(*id);
-                            }
-                            ActionOnFinish::StartTimers(ids) => {
-                                next_timers.extend_from_slice(ids);
-                            }
-                            ActionOnFinish::RemoveTimers(ids) => {
-                                remove_timers.extend_from_slice(ids);
-                            }
-                            ActionOnFinish::PauseTimers(ids) => {
-                                pause_timers.extend_from_slice(ids);
-                            }
-                            ActionOnFinish::UnpauseTimers(ids) => {
-                                unpause_timers.extend_from_slice(ids);
-                            }
-                            ActionOnFinish::ResetTimers(ids) => reset_timers.extend_from_slice(ids),
-                            ActionOnFinish::AddTimers(_add_timers) => {
-                                add_timers.extend_from_slice(_add_timers);
-                            }
-                        }
-                    }
+            match auto_timer.action_on_finish {
+                ActionOnFinish::Nothing => {}
+                ActionOnFinish::Despawn => {
+                    commands.entity(e).despawn();
+                }
+                ActionOnFinish::RemoveComponent => {
+                    commands.entity(e).remove::<AutoTimer>();
                 }
             }
-        }
-
-        for id in remove_timers {
-            auto_timer.timers.remove(&id);
-        }
-        for id in next_timers {
-            if let Some(timer) = auto_timer.timers.get_mut(&id) {
-                timer.reset();
-                timer.unpause();
-            }
-        }
-        for id in pause_timers {
-            auto_timer.pause(id);
-        }
-        for id in unpause_timers {
-            auto_timer.unpause(id);
-        }
-        for id in reset_timers {
-            auto_timer.reset(id);
-        }
-        for (id, timer) in add_timers {
-            auto_timer.timers.insert(id, timer);
         }
     }
 }
