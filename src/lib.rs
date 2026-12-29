@@ -45,7 +45,9 @@ pub enum ActionOnFinish {
     RemoveTimers(Vec<u32>),
     /// Start other timers with specific id
     StartTimers(Vec<u32>),
-    StopTimers(Vec<u32>),
+    PauseTimers(Vec<u32>),
+    UnpauseTimers(Vec<u32>),
+    ResetTimers(Vec<u32>),
     AddTimers(Vec<(u32, Timer)>),
 }
 
@@ -151,7 +153,9 @@ fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut Aut
 
         let mut remove_timers = Vec::new();
         let mut next_timers = Vec::new();
-        let mut stop_timers = Vec::new();
+        let mut pause_timers = Vec::new();
+        let mut unpause_timers = Vec::new();
+        let mut reset_timers = Vec::new();
         let mut add_timers = Vec::new();
 
         for (id, timer) in &mut auto_timer.timers.iter_mut() {
@@ -181,9 +185,13 @@ fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut Aut
                             ActionOnFinish::RemoveTimers(ids) => {
                                 remove_timers.extend_from_slice(ids);
                             }
-                            ActionOnFinish::StopTimers(ids) => {
-                                stop_timers.extend_from_slice(ids);
+                            ActionOnFinish::PauseTimers(ids) => {
+                                pause_timers.extend_from_slice(ids);
                             }
+                            ActionOnFinish::UnpauseTimers(ids) => {
+                                unpause_timers.extend_from_slice(ids);
+                            }
+                            ActionOnFinish::ResetTimers(ids) => reset_timers.extend_from_slice(ids),
                             ActionOnFinish::AddTimers(_add_timers) => {
                                 add_timers.extend_from_slice(_add_timers);
                             }
@@ -202,10 +210,14 @@ fn auto_tick(mut commands: Commands, time: Res<Time>, mut query: Query<(&mut Aut
                 timer.unpause();
             }
         }
-        for id in stop_timers {
-            if let Some(timer) = auto_timer.timers.get_mut(&id) {
-                timer.pause();
-            }
+        for id in pause_timers {
+            auto_timer.pause(id);
+        }
+        for id in unpause_timers {
+            auto_timer.unpause(id);
+        }
+        for id in reset_timers {
+            auto_timer.reset(id);
         }
         for (id, timer) in add_timers {
             auto_timer.timers.insert(id, timer);
